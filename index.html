@@ -1,0 +1,2290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Song of Hope Church — Financial Management</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase JS Client for Real-Time Multi-Browser Database Sync -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for clean iconography -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        skybg: {
+                            light: '#e0f2fe',
+                            DEFAULT: '#bae6fd',
+                            vivid: '#7dd3fc',
+                            deep: '#38bdf8'
+                        },
+                        slidegreen: {
+                            light: '#ecfdf5',
+                            DEFAULT: '#d1fae5',
+                            mid: '#bbf7d0',
+                            border: '#86efac',
+                            accent: '#059669',
+                            dark: '#064e3b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-sky-200 via-sky-300 to-sky-200 text-slate-800 font-sans antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+    <!-- Toast Notification Container (Replaces alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal (Replaces confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl shadow-2xl max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-center gap-3 text-emerald-900 mb-3">
+                <div class="w-10 h-10 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold">Confirm Action</h3>
+            </div>
+            <p id="confirm-message" class="text-sm text-emerald-800 mb-6 leading-relaxed">Are you sure you want to proceed?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2 rounded-xl bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-medium text-sm transition">
+                    Cancel
+                </button>
+                <button id="confirm-ok-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm shadow-sm transition">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- User Switcher / Login Modal -->
+    <div id="user-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                        <i class="fa-solid fa-user-shield"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-emerald-950">Steward Sign-In</h3>
+                        <p class="text-xs text-emerald-700">PIN-protected access &amp; audit logging</p>
+                    </div>
+                </div>
+                <button onclick="closeUserModal()" class="text-emerald-700 hover:text-emerald-950 p-2 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- PIN Verification Box -->
+            <div class="mb-4 p-3 rounded-xl bg-white border border-emerald-300">
+                <div class="flex items-center justify-between mb-1">
+                    <label for="steward-pin-input" class="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                        <i class="fa-solid fa-key text-emerald-600"></i> Security PIN Required
+                    </label>
+                    <button type="button" onclick="openChangePinModal()" class="text-[11px] font-semibold text-emerald-700 hover:text-emerald-950 underline">
+                        Change PIN
+                    </button>
+                </div>
+                <input type="password" id="steward-pin-input" inputmode="numeric" maxlength="8" autocomplete="off"
+                    placeholder="Enter Security PIN (Default: 2026)"
+                    class="w-full px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono tracking-widest text-slate-900">
+                <p id="pin-lockout-msg" class="hidden text-[11px] text-rose-600 font-semibold mt-1"></p>
+            </div>
+
+            <!-- Quick Select Staff -->
+            <div class="mb-4">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-800 mb-2">Quick Select Authorized Staff</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" id="preset-users-list">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+            <div class="relative flex py-2 items-center">
+                <div class="flex-grow border-t border-emerald-300"></div>
+                <span class="flex-shrink mx-3 text-xs text-emerald-700 font-medium">OR ENTER CUSTOM USER</span>
+                <div class="flex-grow border-t border-emerald-300"></div>
+            </div>
+
+            <form id="custom-user-form" class="mt-3 space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-emerald-900 mb-1">Full Name</label>
+                    <input type="text" id="custom-user-name" required placeholder="e.g., Thu Borak"
+                        class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-emerald-900 mb-1">Church Role / Title</label>
+                    <select id="custom-user-role" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                        <option value="Head Treasurer">Head Treasurer</option>
+                        <option value="Assistant Treasurer">Assistant Treasurer</option>
+                        <option value="Senior Pastor">Senior Pastor</option>
+                        <option value="Finance Deacon">Finance Deacon</option>
+                        <option value="Church Administrator">Church Administrator</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i> Switch Active User &amp; Log Footprint
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Public & Admin Shareable Access Links + Cross-Browser Sync Modal -->
+    <div id="access-links-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl shadow-2xl max-w-2xl w-full p-6 my-8">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                        <i class="fa-solid fa-link"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-emerald-950">Share Links &amp; Cross-Browser Sync</h3>
+                        <p class="text-xs text-emerald-700">Share your live data across phones, tablets &amp; browsers</p>
+                    </div>
+                </div>
+                <button onclick="closeAccessLinksModal()" class="text-emerald-700 hover:text-emerald-950 p-2 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <!-- Snapshot Sync Notice -->
+                <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2.5">
+                    <i class="fa-solid fa-circle-info text-amber-600 mt-0.5 text-sm"></i>
+                    <div>
+                        <strong>How Cross-Browser Sync Works:</strong> Connect your <strong>Supabase</strong> database below once, then copy the <strong>Public User Link</strong> or <strong>Admin Management Link</strong>. Every browser that opens that link will automatically connect to your Supabase database and see all <strong id="sync-record-count">0</strong> live records!
+                    </div>
+                </div>
+
+                <!-- Live Cloud Sync (Supabase Realtime DB) -->
+                <div class="p-4 rounded-xl bg-emerald-100/80 border-2 border-emerald-400 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-950 flex items-center gap-1.5">
+                            <i class="fa-solid fa-database text-emerald-700"></i> Step 1: Connect Supabase Cloud Database
+                        </span>
+                        <span id="cloud-sync-status" class="px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-700">Not Connected Yet</span>
+                    </div>
+                    <p class="text-xs text-emerald-900">Paste your Supabase <strong>Project URL</strong> and <strong>Anon Public Key</strong> here so all browsers share the exact same live ledger:</p>
+                    <div class="space-y-2">
+                        <input type="url" id="supabase-url-input" placeholder="Supabase Project URL (e.g., https://xyzcompany.supabase.co)"
+                            class="w-full px-3 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-mono text-slate-800">
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <input type="text" id="supabase-key-input" placeholder="Supabase Anon Public Key (eyJhbGciOi...)"
+                                class="flex-1 px-3 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-mono text-slate-800">
+                            <button type="button" onclick="connectSupabaseDatabase()"
+                                class="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition shrink-0">
+                                <i class="fa-solid fa-plug mr-1"></i> Connect &amp; Sync Now
+                            </button>
+                        </div>
+                    </div>
+                    <details class="bg-white/90 border border-emerald-300 rounded-lg p-2.5 text-[11px] text-slate-700">
+                        <summary class="font-bold text-emerald-950 cursor-pointer">1-Time Supabase Table Setup (Click to view SQL)</summary>
+                        <p class="mt-1.5 mb-1 text-emerald-900">Run this once in your Supabase <strong>SQL Editor</strong>:</p>
+                        <pre class="bg-slate-900 text-emerald-300 p-2 rounded overflow-x-auto text-[10px] select-all">create table if not exists church_ledger (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz default now()
+);
+alter table church_ledger enable row level security;
+create policy "Public access" on church_ledger for all using (true) with check (true);</pre>
+                    </details>
+                </div>
+
+                <!-- Public User Link Card -->
+                <div class="p-4 rounded-xl bg-white border border-emerald-300 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-sky-800 flex items-center gap-1.5">
+                            <i class="fa-solid fa-users text-sky-600"></i> Step 2A: Public User Link (For Other Browsers)
+                        </span>
+                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-sky-100 text-sky-800">Record &amp; View Only</span>
+                    </div>
+                    <p class="text-xs text-slate-600">Opens on any browser with all current records loaded. Allows recording new offerings/expenses without edit, delete, or reset permissions.</p>
+                    <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                        <input type="text" id="public-share-url" readonly
+                            class="flex-1 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-mono text-slate-800 select-all">
+                        <div class="flex gap-2">
+                            <button type="button" onclick="copyShareLink('public-share-url', 'Public User Link')"
+                                class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                                <i class="fa-solid fa-copy"></i> Copy Link
+                            </button>
+                            <button type="button" onclick="switchAccessMode('public')"
+                                class="px-3 py-2 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 text-xs font-semibold transition shrink-0">
+                                Open Public
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Admin Management Link Card -->
+                <div class="p-4 rounded-xl bg-white border-2 border-emerald-400 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                            <i class="fa-solid fa-user-shield text-emerald-600"></i> Step 2B: Admin Management Link
+                        </span>
+                        <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-200 text-emerald-950">Full Control</span>
+                    </div>
+                    <p class="text-xs text-slate-600">Full administrative control for Senior Pastor, Finance Deacon, and Treasurers to edit/delete records, change PIN, and manage data across devices.</p>
+                    <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                        <input type="text" id="admin-share-url" readonly
+                            class="flex-1 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-mono text-slate-800 select-all">
+                        <div class="flex gap-2">
+                            <button type="button" onclick="copyShareLink('admin-share-url', 'Admin Management Link')"
+                                class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition flex items-center gap-1.5 shrink-0">
+                                <i class="fa-solid fa-copy"></i> Copy Link
+                            </button>
+                            <button type="button" onclick="switchAccessMode('admin')"
+                                class="px-3 py-2 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 text-xs font-semibold transition shrink-0">
+                                Open Admin
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Backup File Transfer -->
+                <div class="p-3 rounded-xl bg-white border border-emerald-300 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[11px] font-semibold text-emerald-900">Manual Offline Backup Transfer:</span>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="exportBackupJson()"
+                            class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-semibold transition">
+                            <i class="fa-solid fa-download mr-1"></i> Export Backup (.json)
+                        </button>
+                        <label class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-semibold transition cursor-pointer">
+                            <i class="fa-solid fa-upload mr-1"></i> Import Backup
+                            <input type="file" accept=".json" onchange="importBackupJson(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Security Lock Screen Overlay -->
+    <div id="lock-screen-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/75 backdrop-blur-md p-4">
+        <div class="bg-emerald-50 border-2 border-emerald-400 rounded-2xl shadow-2xl max-w-md w-full p-6 text-center">
+            <div class="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto mb-3 shadow-md text-2xl">
+                <i class="fa-solid fa-lock"></i>
+            </div>
+            <h3 class="text-xl font-bold text-emerald-950">Session Locked</h3>
+            <p class="text-xs text-emerald-800 mt-1 mb-4">Song of Hope Church Treasury is protected against unauthorized access and automated scripts.</p>
+            <form id="unlock-session-form" class="space-y-3 text-left">
+                <div>
+                    <label class="block text-xs font-bold text-emerald-900 mb-1">Enter Security PIN to Unlock</label>
+                    <input type="password" id="unlock-pin-input" inputmode="numeric" maxlength="8" required autocomplete="off"
+                        placeholder="••••"
+                        class="w-full px-4 py-2.5 rounded-xl bg-white border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-center text-lg font-mono tracking-widest">
+                </div>
+                <div class="bg-white p-2.5 rounded-xl border border-emerald-300 flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-emerald-900">Human Check: <strong id="lock-captcha-q" class="text-emerald-700">3 + 4 = ?</strong></span>
+                    <input type="number" id="lock-captcha-a" required placeholder="Answer"
+                        class="w-24 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-300 text-xs font-bold text-center">
+                </div>
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition">
+                    <i class="fa-solid fa-unlock mr-1.5"></i> Verify &amp; Unlock Portal
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Change Security PIN Modal -->
+    <div id="change-pin-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl shadow-2xl max-w-sm w-full p-6">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                    <i class="fa-solid fa-shield-halved text-emerald-600"></i> Update Security PIN
+                </h3>
+                <button onclick="closeChangePinModal()" class="text-emerald-700 hover:text-emerald-950 p-1.5 rounded-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form id="change-pin-form" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-emerald-900 mb-1">Current PIN (Default: 2026)</label>
+                    <input type="password" id="old-pin-input" inputmode="numeric" maxlength="8" required autocomplete="off"
+                        class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-emerald-900 mb-1">New PIN (4–8 digits)</label>
+                    <input type="password" id="new-pin-input" inputmode="numeric" minlength="4" maxlength="8" required autocomplete="off"
+                        class="w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 text-sm font-mono">
+                </div>
+                <button type="submit" class="w-full py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm">
+                    Save New Security PIN
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Transaction Modal -->
+    <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-emerald-50 border-2 border-emerald-300 rounded-2xl shadow-2xl max-w-lg w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-emerald-950 flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-emerald-600"></i> Edit Financial Record
+                </h3>
+                <button onclick="closeEditModal()" class="text-emerald-700 hover:text-emerald-950 p-2 rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <form id="edit-tx-form" class="space-y-4">
+                <input type="hidden" id="edit-tx-id">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-emerald-900 mb-1">Type</label>
+                        <select id="edit-tx-type" onchange="updateEditCategories()" class="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm font-medium">
+                            <option value="offering">Offering (+)</option>
+                            <option value="expense">Expense (-)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-emerald-900 mb-1">Calendar Date</label>
+                        <input type="date" id="edit-tx-date" required class="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-emerald-900 mb-1">Category</label>
+                        <select id="edit-tx-category" onchange="toggleCustomCategory('edit')" required class="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm"></select>
+                        <input type="text" id="edit-tx-custom-category" placeholder="Enter custom category..."
+                            class="hidden mt-2 w-full px-3 py-2 rounded-xl bg-white border border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-emerald-900 mb-1">Amount ($)</label>
+                        <input type="number" step="0.01" min="0.01" id="edit-tx-amount" required class="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm font-semibold">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-emerald-900 mb-1">Description / Memo</label>
+                    <input type="text" id="edit-tx-desc" required class="w-full px-3 py-2.5 rounded-xl bg-white border border-emerald-300 text-sm">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-sm font-medium hover:bg-emerald-100">Cancel</button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Application Wrapper -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Top Navigation Header (Slide Green Plate) -->
+        <header class="bg-emerald-100/95 backdrop-blur-md border border-emerald-300 rounded-2xl shadow-md p-4 sm:p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shrink-0">
+                    <i class="fa-solid fa-church text-xl"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="text-xl sm:text-2xl font-bold text-emerald-950 tracking-tight">Song of Hope Church</h1>
+                        <span class="hidden sm:inline-block px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-200 text-emerald-900 border border-emerald-300">Treasury Portal</span>
+                        <span id="access-mode-badge"
+                            class="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-800 text-white shadow-sm">
+                            <i class="fa-solid fa-crown text-[10px]"></i> Admin Mode
+                        </span>
+                        <span id="header-sync-pill" onclick="openAccessLinksModal()" title="Click to configure cross-browser Supabase sync"
+                            class="cursor-pointer inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-slate-600 text-white shadow-sm hover:opacity-90">
+                            <i class="fa-solid fa-cloud text-[10px]"></i> Local Only
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-emerald-800">Offerings, Expenses &amp; User Footprint Accountability</p>
+                </div>
+            </div>
+
+            <!-- Active User Footprint Pill & Actions -->
+            <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                <button id="share-links-btn" onclick="openAccessLinksModal()" title="Get Public & Admin Links" class="p-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold text-sm shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-share-nodes"></i>
+                    <span class="text-xs">Share Links</span>
+                </button>
+
+                <button onclick="lockPortalNow()" title="Lock Screen Immediately" class="p-3 rounded-xl bg-emerald-50 hover:bg-white border border-emerald-300 text-emerald-900 font-semibold text-sm shadow-sm transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-lock text-emerald-700"></i>
+                    <span class="hidden md:inline text-xs">Lock</span>
+                </button>
+
+                <button onclick="openUserModal()" class="flex items-center gap-3 bg-emerald-50 hover:bg-white border border-emerald-300 rounded-xl px-3.5 py-2 transition shadow-sm group text-left">
+                    <div class="relative">
+                        <div class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-sm" id="active-user-initials">
+                            TB
+                        </div>
+                        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white rounded-full"></span>
+                    </div>
+                    <div>
+                        <div class="text-xs text-emerald-700 font-medium flex items-center gap-1">
+                            Active User <i class="fa-solid fa-repeat text-[10px] opacity-70 group-hover:opacity-100"></i>
+                        </div>
+                        <div class="text-sm font-bold text-emerald-950 leading-tight" id="active-user-display">Thu Borak</div>
+                        <div class="text-[11px] text-emerald-700 leading-tight" id="active-user-role-display">Head Treasurer</div>
+                    </div>
+                </button>
+
+                <button onclick="exportCSV()" title="Export Filtered Ledger to CSV" class="p-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-csv text-base"></i>
+                    <span class="hidden sm:inline">Export CSV</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Financial Summary KPI Plates (All Slide Green) -->
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+            <!-- Total Offerings Plate -->
+            <div class="bg-emerald-100/95 border border-emerald-300 rounded-2xl shadow-md p-5 flex items-center justify-between transition hover:shadow-lg">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-600"></span> Total Offerings
+                    </p>
+                    <h2 id="kpi-offerings" class="text-2xl sm:text-3xl font-extrabold text-emerald-950 mt-1.5">$0.00</h2>
+                    <p id="kpi-offerings-count" class="text-xs text-emerald-700 mt-1">0 offering entries</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-emerald-200/80 border border-emerald-300 text-emerald-700 flex items-center justify-center text-xl">
+                    <i class="fa-solid fa-hand-holding-heart"></i>
+                </div>
+            </div>
+
+            <!-- Total Expenses Plate -->
+            <div class="bg-emerald-100/95 border border-emerald-300 rounded-2xl shadow-md p-5 flex items-center justify-between transition hover:shadow-lg">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-rose-500"></span> Total Expenses
+                    </p>
+                    <h2 id="kpi-expenses" class="text-2xl sm:text-3xl font-extrabold text-rose-700 mt-1.5">$0.00</h2>
+                    <p id="kpi-expenses-count" class="text-xs text-emerald-700 mt-1">0 expense entries</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-rose-100 border border-rose-200 text-rose-600 flex items-center justify-center text-xl">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                </div>
+            </div>
+
+            <!-- Net Total Amount Plate -->
+            <div class="bg-emerald-100/95 border-2 border-emerald-400 rounded-2xl shadow-md p-5 flex items-center justify-between transition hover:shadow-lg">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-teal-600"></span> Net Total Amount
+                    </p>
+                    <h2 id="kpi-balance" class="text-2xl sm:text-3xl font-extrabold text-emerald-950 mt-1.5">$0.00</h2>
+                    <p id="kpi-period-label" class="text-xs text-emerald-700 mt-1 font-medium">Showing All Dates</p>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xl shadow-sm">
+                    <i class="fa-solid fa-scale-balanced"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Workspace Grid: Left Column (Entry Form + Interactive Calendar) & Right Column (Ledger & Footprint Log) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT COLUMN (4 cols on lg): Record Transaction Plate + Interactive Calendar Plate -->
+            <div class="lg:col-span-4 space-y-6">
+
+                <!-- Plate 1: Record New Offering / Expense -->
+                <div class="bg-emerald-100/95 border border-emerald-300 rounded-2xl shadow-md p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-solid fa-circle-plus text-emerald-600"></i> Record Entry
+                        </h3>
+                        <span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-emerald-200 text-emerald-900" id="form-user-tag">
+                            By: Thu Borak
+                        </span>
+                    </div>
+
+                    <form id="transaction-form" class="space-y-3.5">
+                        <!-- Type Toggle Pills -->
+                        <div class="grid grid-cols-2 gap-2 p-1 bg-emerald-200/70 rounded-xl border border-emerald-300">
+                            <button type="button" id="btn-type-offering" onclick="setFormType('offering')"
+                                class="py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 bg-emerald-600 text-white shadow-sm">
+                                <i class="fa-solid fa-arrow-trend-up"></i> Offering (+)
+                            </button>
+                            <button type="button" id="btn-type-expense" onclick="setFormType('expense')"
+                                class="py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 text-emerald-900 hover:bg-emerald-200">
+                                <i class="fa-solid fa-arrow-trend-down"></i> Expense (-)
+                            </button>
+                        </div>
+                        <input type="hidden" id="tx-type" value="offering">
+
+                        <!-- Calendar Date & Amount -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="tx-date" class="block text-xs font-semibold text-emerald-900 mb-1">Calendar Date</label>
+                                <input type="date" id="tx-date" required
+                                    class="w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                            </div>
+                            <div>
+                                <label for="tx-amount" class="block text-xs font-semibold text-emerald-900 mb-1">Amount ($)</label>
+                                <input type="number" id="tx-amount" step="0.01" min="0.01" required placeholder="0.00"
+                                    class="w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold text-slate-800">
+                            </div>
+                        </div>
+
+                        <!-- Category -->
+                        <div>
+                            <label for="tx-category" class="block text-xs font-semibold text-emerald-900 mb-1">Category</label>
+                            <select id="tx-category" onchange="toggleCustomCategory('add')" required
+                                class="w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                            </select>
+                            <input type="text" id="tx-custom-category" placeholder="Write custom category name..."
+                                class="hidden mt-2 w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                        </div>
+
+                        <!-- Description / Notes -->
+                        <div>
+                            <label for="tx-desc" class="block text-xs font-semibold text-emerald-900 mb-1">Description / Notes</label>
+                            <input type="text" id="tx-desc" maxlength="160" required placeholder="e.g., Sunday Morning 1st Service Tithes"
+                                class="w-full px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-300 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm text-slate-800">
+                        </div>
+
+                        <!-- Anti-Bot Honeypot Field (Hidden from humans, traps automated AI scrapers/bots) -->
+                        <div class="hidden" aria-hidden="true">
+                            <label for="hp-website-field">Website</label>
+                            <input type="text" id="hp-website-field" name="website" tabindex="-1" autocomplete="off">
+                        </div>
+
+                        <button type="submit" id="submit-tx-btn"
+                            class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-check-circle"></i> Save Offering Record
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Plate 2: Interactive Monthly Calendar Widget -->
+                <div class="bg-emerald-100/95 border border-emerald-300 rounded-2xl shadow-md p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                            <i class="fa-regular fa-calendar-days text-emerald-600"></i> Activity Calendar
+                        </h3>
+                        <div class="flex items-center gap-1">
+                            <button onclick="changeCalendarMonth(-1)" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-white border border-emerald-300 text-emerald-800 text-xs transition" title="Previous Month">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <span id="calendar-month-label" class="text-xs font-bold text-emerald-950 px-2 min-w-[105px] text-center">December 2026</span>
+                            <button onclick="changeCalendarMonth(1)" class="p-1.5 rounded-lg bg-emerald-50 hover:bg-white border border-emerald-300 text-emerald-800 text-xs transition" title="Next Month">
+                                <i class="fa-solid fa-chevron-right"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Weekday Headers -->
+                    <div class="grid grid-cols-7 gap-1 text-center text-[11px] font-bold text-emerald-800 mb-1.5">
+                        <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
+                    </div>
+
+                    <!-- Calendar Days Grid -->
+                    <div id="calendar-grid" class="grid grid-cols-7 gap-1 text-center">
+                        <!-- Populated dynamically via JS -->
+                    </div>
+
+                    <!-- Legend & Quick Filter Reset -->
+                    <div class="mt-3 pt-3 border-t border-emerald-300/80 flex items-center justify-between text-[11px] text-emerald-800">
+                        <div class="flex items-center gap-3">
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-600"></span> Offering</span>
+                            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span> Expense</span>
+                        </div>
+                        <button onclick="clearDateFilter()" class="font-semibold text-emerald-700 hover:text-emerald-950 underline">
+                            Show All Dates
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- RIGHT COLUMN (8 cols on lg): Tabbed Plate for Financial Ledger & User Footprint History -->
+            <div class="lg:col-span-8 space-y-6">
+
+                <!-- Main Content Plate -->
+                <div class="bg-emerald-100/95 border border-emerald-300 rounded-2xl shadow-md overflow-hidden">
+
+                    <!-- Plate Header with Navigation Tabs -->
+                    <div class="p-4 sm:p-5 border-b border-emerald-300 bg-emerald-200/50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div class="flex items-center gap-2">
+                            <button id="tab-ledger-btn" onclick="switchMainTab('ledger')"
+                                class="px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-emerald-600 text-white shadow-sm">
+                                <i class="fa-solid fa-book-open"></i> Financial Ledger
+                                <span id="ledger-badge" class="px-2 py-0.5 text-xs rounded-full bg-emerald-800 text-emerald-100">0</span>
+                            </button>
+                            <button id="tab-footprint-btn" onclick="switchMainTab('footprint')"
+                                class="px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-emerald-50 text-emerald-900 hover:bg-white border border-emerald-300">
+                                <i class="fa-solid fa-shoe-prints"></i> User Footprint History
+                                <span id="footprint-badge" class="px-2 py-0.5 text-xs rounded-full bg-emerald-200 text-emerald-900">0</span>
+                            </button>
+                        </div>
+
+                        <!-- Data Tools -->
+                        <div class="flex items-center gap-2">
+                            <button onclick="manualSyncNow()" title="Refresh data from Supabase Cloud" class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-arrows-rotate text-emerald-600"></i> Sync Now
+                            </button>
+                            <button id="clear-all-data-btn" onclick="confirmClearAllData()" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-rose-50 border border-emerald-300 hover:border-rose-300 text-emerald-800 hover:text-rose-700 text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-trash-can"></i> Clear All Data
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB 1: FINANCIAL LEDGER VIEW -->
+                    <div id="view-ledger" class="p-4 sm:p-5 space-y-4">
+                        <!-- Search & Date Filter Bar -->
+                        <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-emerald-50/90 p-3.5 rounded-xl border border-emerald-300">
+                            <div class="sm:col-span-4 relative">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-emerald-600 text-xs"></i>
+                                <input type="text" id="filter-search" oninput="renderAll()" placeholder="Search description, category, user..."
+                                    class="w-full pl-8 pr-3 py-2 rounded-lg bg-white border border-emerald-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="sm:col-span-3">
+                                <select id="filter-type" onchange="renderAll()"
+                                    class="w-full px-3 py-2 rounded-lg bg-white border border-emerald-300 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="all">All Types (Offerings &amp; Expenses)</option>
+                                    <option value="offering">Offerings Only (+)</option>
+                                    <option value="expense">Expenses Only (-)</option>
+                                </select>
+                            </div>
+                            <div class="sm:col-span-3">
+                                <input type="date" id="filter-date" onchange="onDateFilterInputChange()" title="Filter by specific calendar date"
+                                    class="w-full px-3 py-2 rounded-lg bg-white border border-emerald-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <button onclick="clearAllFilters()"
+                                    class="w-full py-2 px-2.5 rounded-lg bg-emerald-200 hover:bg-emerald-300 text-emerald-950 text-xs font-semibold transition">
+                                    Clear Filters
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Responsive Transactions Table -->
+                        <div class="overflow-x-auto rounded-xl border border-emerald-300 bg-emerald-50/70">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-emerald-200/80 border-b border-emerald-300 text-[11px] font-bold uppercase tracking-wider text-emerald-950">
+                                        <th class="py-3 px-3.5">Date</th>
+                                        <th class="py-3 px-3.5">Category &amp; Description</th>
+                                        <th class="py-3 px-3.5">Recorded By (User)</th>
+                                        <th class="py-3 px-3.5 text-right">Amount</th>
+                                        <th class="py-3 px-3.5 text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledger-tbody" class="divide-y divide-emerald-200 text-sm">
+                                    <!-- Populated via JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: USER FOOTPRINT AUDIT LOG VIEW -->
+                    <div id="view-footprint" class="hidden p-4 sm:p-5 space-y-4">
+                        <div class="bg-emerald-50/90 border border-emerald-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h4 class="text-sm font-bold text-emerald-950 flex items-center gap-2">
+                                    <i class="fa-solid fa-shield-halved text-emerald-600"></i> Complete System Activity Footprint
+                                </h4>
+                                <p class="text-xs text-emerald-800">Chronological trail tracking who accessed or modified financial records and exact timestamps.</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input type="text" id="footprint-search" oninput="renderFootprints()" placeholder="Filter by user or action..."
+                                    class="px-3 py-1.5 rounded-lg bg-white border border-emerald-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+
+                        <!-- Footprint Timeline Feed -->
+                        <div id="footprint-list" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                            <!-- Populated via JS -->
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. STATE & CONSTANTS CONFIGURATION
+        // ==========================================
+        const STORAGE_KEYS = {
+            TRANSACTIONS: 'song_of_hope_church_transactions_clean_v1',
+            FOOTPRINTS: 'song_of_hope_church_footprints_clean_v1',
+            ACTIVE_USER: 'song_of_hope_church_active_user_v1',
+            INTEGRITY_HASH: 'song_of_hope_church_integrity_sha256_v1',
+            PIN_HASH: 'song_of_hope_church_pin_sha256_v1',
+            SUPABASE_URL: 'song_of_hope_church_supabase_url_v1',
+            SUPABASE_ANON_KEY: 'song_of_hope_church_supabase_anon_key_v1'
+        };
+
+        const DEFAULT_SECURITY_PIN = '2026';
+        const AUTO_LOCK_MS = 5 * 60 * 1000;
+        const MAX_FAILED_PINS = 5;
+        const LOCKOUT_DURATION_MS = 60 * 1000;
+        const DEFAULT_SUPABASE_URL = 'https://ezzsqsbqzsspqspwvrwt.supabase.co';
+        const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_xfqHSBkxVyeKH4Q18KRzAQ_KDJ4Zcgq';
+
+        const PRESET_STAFF = [
+            { name: 'Byongho AN', role: 'Senior Pastor', initials: 'BA' },
+            { name: 'Chhun Sona', role: 'Finance Deacon', initials: 'CS' },
+            { name: 'Thu Borak', role: 'Head Treasurer', initials: 'TB' },
+            { name: 'Rin Rotha', role: 'Assistant Treasurer', initials: 'RR' }
+        ];
+
+        const CATEGORIES = {
+            offering: [
+                'Sunday Tithes',
+                'Sunday General Offering',
+                'Missions & Outreach Fund',
+                'Building & Maintenance Fund',
+                'Benevolence & Mercy Offering',
+                'Youth & Children Ministry',
+                'Food & Cooking Fellowship Offering',
+                'Thanksgiving / Special Seed',
+                'Other (Write Custom)...'
+            ],
+            expense: [
+                'Food & Cooking',
+                'Utilities (Electric, Water, Gas)',
+                'Pastoral & Staff Honorarium',
+                'Missions & Community Support',
+                'Facility Maintenance & Repairs',
+                'Worship & Audio/Visual Equipment',
+                'Office & Sanctuary Supplies',
+                'Fellowship & Hospitality',
+                'Other (Write Custom)...'
+            ]
+        };
+
+        const CUSTOM_CATEGORY_OPTION = 'Other (Write Custom)...';
+
+        let transactions = [];
+        let footprints = [];
+        let activeUser = { name: 'Thu Borak', role: 'Head Treasurer', initials: 'TB' };
+        let calendarViewDate = new Date();
+        let selectedCalendarDate = '';
+        let failedPinAttempts = 0;
+        let pinLockoutUntil = 0;
+        let lastSubmitTimestamp = 0;
+        let inactivityTimer = null;
+        let lockCaptchaExpected = 7;
+        let accessMode = 'admin';
+        let supabaseClient = null;
+        let supabaseUrl = '';
+        let supabaseAnonKey = '';
+        let cloudPollTimer = null;
+
+        // ==========================================
+        // 2. CROSS-BROWSER URL SNAPSHOT & SUPABASE SYNC
+        // ==========================================
+        function encodeSnapshotPayload() {
+            const minimalPayload = {
+                v: 1,
+                tx: transactions,
+                fp: footprints.slice(0, 60)
+            };
+            const jsonStr = JSON.stringify(minimalPayload);
+            const bytes = new TextEncoder().encode(jsonStr);
+            let bin = '';
+            bytes.forEach(b => { bin += String.fromCharCode(b); });
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function decodeSnapshotPayload(encoded) {
+            try {
+                let b64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+                while (b64.length % 4) b64 += '=';
+                const bin = atob(b64);
+                const bytes = new Uint8Array(bin.length);
+                for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                const jsonStr = new TextDecoder().decode(bytes);
+                return JSON.parse(jsonStr);
+            } catch (e) {
+                console.warn('Invalid snapshot in URL:', e);
+                return null;
+            }
+        }
+
+        function mergeRemoteRecords(remoteTx = [], remoteFp = []) {
+            let addedCount = 0;
+            const existingTxIds = new Set(transactions.map(t => t.id));
+            remoteTx.forEach(tx => {
+                if (tx && tx.id && !existingTxIds.has(tx.id)) {
+                    transactions.push(tx);
+                    existingTxIds.add(tx.id);
+                    addedCount++;
+                }
+            });
+
+            const existingFpIds = new Set(footprints.map(f => f.id));
+            remoteFp.forEach(fp => {
+                if (fp && fp.id && !existingFpIds.has(fp.id)) {
+                    footprints.push(fp);
+                    existingFpIds.add(fp.id);
+                }
+            });
+
+            transactions.sort((a, b) => b.date.localeCompare(a.date));
+            return addedCount;
+        }
+
+        async function importSnapshotFromUrlIfPresent() {
+            const hash = window.location.hash || '';
+            const syncMatch = hash.match(/sync=([A-Za-z0-9\-_]+)/);
+            if (!syncMatch || !syncMatch[1]) return false;
+
+            const decoded = decodeSnapshotPayload(syncMatch[1]);
+            if (!decoded || !Array.isArray(decoded.tx)) return false;
+
+            const merged = mergeRemoteRecords(decoded.tx, decoded.fp || []);
+            await saveState(true);
+            if (merged > 0) {
+                showToast(`Loaded ${merged} record(s) from shared link!`, 'success');
+            }
+            return true;
+        }
+
+        function buildRoleLinks() {
+            const baseUrl = window.location.href.split('?')[0].split('#')[0];
+            return {
+                publicUrl: `${baseUrl}?mode=public`,
+                adminUrl: `${baseUrl}?mode=admin`
+            };
+        }
+
+        function initSupabaseClient(url, anonKey) {
+            if (!url || !anonKey || typeof window.supabase === 'undefined') return false;
+            try {
+                supabaseUrl = url.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+                supabaseAnonKey = anonKey.trim();
+                supabaseClient = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
+                return true;
+            } catch (e) {
+                console.warn('Supabase init error:', e);
+                return false;
+            }
+        }
+
+        async function pushToSupabaseDatabase() {
+            if (!supabaseClient) return false;
+            try {
+                const { error } = await supabaseClient
+                    .from('church_ledger')
+                    .upsert({
+                        id: 'song_of_hope_main',
+                        data: {
+                            transactions,
+                            footprints: footprints.slice(0, 150)
+                        },
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: 'id' });
+                if (error) {
+                    console.warn('Supabase upsert warning:', error.message);
+                    return false;
+                }
+                return true;
+            } catch (e) {
+                console.warn('Supabase push warning:', e);
+                return false;
+            }
+        }
+
+        async function pullFromSupabaseDatabase(silent = true) {
+            if (!supabaseClient) return false;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('church_ledger')
+                    .select('data')
+                    .eq('id', 'song_of_hope_main')
+                    .maybeSingle();
+
+                if (error) {
+                    if (!silent) showToast(`Supabase error: ${error.message}`, 'error');
+                    return false;
+                }
+
+                if (data && data.data && Array.isArray(data.data.transactions)) {
+                    const remoteTx = data.data.transactions;
+                    const remoteFp = Array.isArray(data.data.footprints) ? data.data.footprints : [];
+                    const localSig = JSON.stringify(transactions);
+                    const remoteSig = JSON.stringify(remoteTx);
+
+                    if (localSig !== remoteSig || footprints.length !== remoteFp.length) {
+                        transactions = remoteTx;
+                        footprints = remoteFp;
+                        await saveState(true);
+                        renderAll();
+                        if (!silent) showToast(`Synced ${transactions.length} live record(s) from Supabase!`, 'success');
+                    } else if (!silent) {
+                        showToast('Already up to date with Supabase!', 'info');
+                    }
+                    return true;
+                } else if (!silent) {
+                    showToast('Connected to Supabase (cloud ledger initialized).', 'info');
+                }
+                return true;
+            } catch (e) {
+                console.warn('Supabase pull warning:', e);
+                return false;
+            }
+        }
+
+        window.manualSyncNow = async function () {
+            if (!supabaseClient) {
+                openAccessLinksModal();
+                showToast('Connect Supabase first to sync live across browsers.', 'info');
+                return;
+            }
+            await pullFromSupabaseDatabase(false);
+        };
+
+        window.connectSupabaseDatabase = async function () {
+            const urlInput = document.getElementById('supabase-url-input');
+            const keyInput = document.getElementById('supabase-key-input');
+            const cleanUrl = (urlInput?.value || '').trim().replace(/\/+$/, '');
+            const cleanKey = (keyInput?.value || '').trim();
+
+            if (!cleanUrl.startsWith('https://') || !cleanKey) {
+                showToast('Please enter both your HTTPS Supabase URL and Anon Public Key.', 'error');
+                return;
+            }
+
+            if (!initSupabaseClient(cleanUrl, cleanKey)) {
+                showToast('Could not initialize Supabase client.', 'error');
+                return;
+            }
+
+            localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, supabaseUrl);
+            localStorage.setItem(STORAGE_KEYS.SUPABASE_ANON_KEY, supabaseAnonKey);
+            updateCloudStatusBadge();
+
+            // Check if cloud already has records first; if local is empty, pull cloud; otherwise merge and push
+            const hadLocalTx = transactions.length > 0;
+            const { data } = await supabaseClient
+                .from('church_ledger')
+                .select('data')
+                .eq('id', 'song_of_hope_main')
+                .maybeSingle();
+
+            if (data && data.data && Array.isArray(data.data.transactions)) {
+                if (!hadLocalTx) {
+                    transactions = data.data.transactions;
+                    footprints = data.data.footprints || [];
+                } else {
+                    mergeRemoteRecords(data.data.transactions, data.data.footprints || []);
+                }
+            }
+
+            await pushToSupabaseDatabase();
+            await saveState(true);
+            renderAll();
+
+            // Refresh share links inside modal immediately with embedded Supabase credentials
+            const { publicUrl, adminUrl } = buildRoleLinks();
+            const pubInput = document.getElementById('public-share-url');
+            const admInput = document.getElementById('admin-share-url');
+            const countEl = document.getElementById('sync-record-count');
+            if (pubInput) pubInput.value = publicUrl;
+            if (admInput) admInput.value = adminUrl;
+            if (countEl) countEl.textContent = transactions.length;
+
+            startCloudPolling();
+            logFootprint('SECURITY', 'Connected Supabase real-time multi-browser cloud database');
+            showToast('Supabase connected! Now copy a Share Link below to open in any browser.', 'success');
+        };
+
+        function updateCloudStatusBadge() {
+            const badge = document.getElementById('cloud-sync-status');
+            const headerPill = document.getElementById('header-sync-pill');
+            const urlInput = document.getElementById('supabase-url-input');
+            const keyInput = document.getElementById('supabase-key-input');
+
+            if (urlInput && supabaseUrl) urlInput.value = supabaseUrl;
+            if (keyInput && supabaseAnonKey) keyInput.value = supabaseAnonKey;
+
+            if (supabaseClient) {
+                if (badge) {
+                    badge.className = 'px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-emerald-600 text-white';
+                    badge.textContent = 'Supabase Connected';
+                }
+                if (headerPill) {
+                    headerPill.className = 'cursor-pointer inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-700 text-white shadow-sm hover:opacity-90';
+                    headerPill.innerHTML = '<i class="fa-solid fa-cloud-check text-[10px]"></i> Cloud Synced';
+                }
+            } else {
+                if (badge) {
+                    badge.className = 'px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-700';
+                    badge.textContent = 'Not Connected Yet';
+                }
+                if (headerPill) {
+                    headerPill.className = 'cursor-pointer inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-slate-600 text-white shadow-sm hover:opacity-90';
+                    headerPill.innerHTML = '<i class="fa-solid fa-cloud text-[10px]"></i> Local Only';
+                }
+            }
+        }
+
+        function startCloudPolling() {
+            if (cloudPollTimer) clearInterval(cloudPollTimer);
+            if (!supabaseClient) return;
+            cloudPollTimer = setInterval(() => pullFromSupabaseDatabase(true), 6000);
+        }
+
+        window.exportBackupJson = function () {
+            const payload = {
+                church: 'Song of Hope Church',
+                exportedAt: getFormattedTimestamp(),
+                transactions,
+                footprints
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Song_of_Hope_Backup_${getTodayDateString()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Backup file exported!', 'success');
+        };
+
+        window.importBackupJson = function (event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!Array.isArray(parsed.transactions)) {
+                        showToast('Invalid backup file format.', 'error');
+                        return;
+                    }
+                    const added = mergeRemoteRecords(parsed.transactions, parsed.footprints || []);
+                    await saveState();
+                    renderAll();
+                    closeAccessLinksModal();
+                    logFootprint('LOGIN', `Imported ${added} record(s) from backup file`);
+                    showToast(`Imported ${added} record(s) into ledger!`, 'success');
+                } catch (err) {
+                    showToast('Could not read backup JSON file.', 'error');
+                }
+            };
+            reader.readAsText(file);
+        };
+
+        // ==========================================
+        // 3. SECURITY & CRYPTOGRAPHIC HELPERS
+        // ==========================================
+        function detectInitialAccessMode() {
+            const params = new URLSearchParams(window.location.search);
+            const hash = window.location.hash.toLowerCase();
+            const modeParam = (params.get('mode') || params.get('role') || '').toLowerCase();
+
+            if (modeParam === 'public' || hash.includes('public-portal')) {
+                accessMode = 'public';
+            } else {
+                accessMode = 'admin';
+            }
+        }
+
+        function applyAccessModeUI() {
+            const isAdmin = accessMode === 'admin';
+            const modeBadge = document.getElementById('access-mode-badge');
+            const clearBtn = document.getElementById('clear-all-data-btn');
+            const shareBtn = document.getElementById('share-links-btn');
+            const headerSyncPill = document.getElementById('header-sync-pill');
+
+            if (modeBadge) {
+                if (isAdmin) {
+                    modeBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-emerald-800 text-white shadow-sm';
+                    modeBadge.innerHTML = '<i class="fa-solid fa-crown text-[10px]"></i> Admin Mode';
+                } else {
+                    modeBadge.className = 'inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold rounded-full bg-sky-700 text-white shadow-sm';
+                    modeBadge.innerHTML = '<i class="fa-solid fa-users text-[10px]"></i> Public User Mode';
+                }
+            }
+
+            if (clearBtn) {
+                clearBtn.classList.toggle('hidden', !isAdmin);
+            }
+
+            if (shareBtn) {
+                shareBtn.classList.toggle('hidden', !isAdmin);
+            }
+
+            if (headerSyncPill) {
+                headerSyncPill.onclick = isAdmin ? openAccessLinksModal : manualSyncNow;
+                headerSyncPill.title = isAdmin ? 'Click to manage Share Links & Supabase sync' : 'Click to sync latest records';
+            }
+        }
+
+        window.openAccessLinksModal = function () {
+            if (accessMode !== 'admin') {
+                return;
+            }
+            const { publicUrl, adminUrl } = buildRoleLinks();
+            const pubInput = document.getElementById('public-share-url');
+            const admInput = document.getElementById('admin-share-url');
+            const countEl = document.getElementById('sync-record-count');
+            if (pubInput) pubInput.value = publicUrl;
+            if (admInput) admInput.value = adminUrl;
+            if (countEl) countEl.textContent = transactions.length;
+            updateCloudStatusBadge();
+
+            const modal = document.getElementById('access-links-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        };
+
+        window.closeAccessLinksModal = function () {
+            const modal = document.getElementById('access-links-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        };
+
+        window.copyShareLink = async function (inputId, label) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const textToCopy = input.value;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(textToCopy);
+                } else {
+                    input.select();
+                    input.setSelectionRange(0, 999999);
+                    document.execCommand('copy');
+                }
+                logFootprint('SECURITY', `Copied ${label} URL to clipboard`);
+                showToast(`${label} copied! Open it in any browser to see your data.`, 'success');
+            } catch (err) {
+                input.select();
+                showToast('Please select and copy the link manually.', 'info');
+            }
+        };
+
+        window.switchAccessMode = async function (targetMode) {
+            if (targetMode === 'admin' && accessMode !== 'admin') {
+                closeAccessLinksModal();
+                openUserModal();
+                showToast('Enter Steward Security PIN to activate Admin Management Mode.', 'info');
+                return;
+            }
+            accessMode = targetMode;
+            const { publicUrl, adminUrl } = buildRoleLinks();
+            try {
+                window.history.replaceState({}, '', targetMode === 'admin' ? adminUrl : publicUrl);
+            } catch (e) {}
+
+            applyAccessModeUI();
+            renderAll();
+            closeAccessLinksModal();
+            logFootprint('SECURITY', `Switched portal view to ${targetMode.toUpperCase()} link mode`);
+            showToast(`Switched to ${targetMode === 'admin' ? 'Admin Management' : 'Public User'} mode.`, 'success');
+        };
+
+        async function computeSha256(text) {
+            try {
+                if (window.crypto && window.crypto.subtle) {
+                    const msgUint8 = new TextEncoder().encode(text);
+                    const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
+                    const hashArray = Array.from(new Uint8Array(hashBuffer));
+                    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+                }
+            } catch (e) {
+                console.warn('WebCrypto fallback active');
+            }
+            let h = 2166136261;
+            for (let i = 0; i < text.length; i++) {
+                h ^= text.charCodeAt(i);
+                h = Math.imul(h, 16777619);
+            }
+            return (h >>> 0).toString(16);
+        }
+
+        function sanitizeInput(str, maxLen = 160) {
+            if (typeof str !== 'string') return '';
+            return str
+                .replace(/<[^>]*>/g, '')
+                .replace(/[\u0000-\u001F\u007F]/g, '')
+                .replace(/javascript:/gi, '')
+                .trim()
+                .slice(0, maxLen);
+        }
+
+        function isAutomatedEnvironment() {
+            return Boolean(
+                navigator.webdriver ||
+                window.__playwright ||
+                window.__puppeteer_evaluation_script__ ||
+                window.callPhantom ||
+                window._phantom
+            );
+        }
+
+        function refreshLockCaptcha() {
+            const a = Math.floor(Math.random() * 8) + 2;
+            const b = Math.floor(Math.random() * 8) + 1;
+            lockCaptchaExpected = a + b;
+            const qEl = document.getElementById('lock-captcha-q');
+            const aEl = document.getElementById('lock-captcha-a');
+            if (qEl) qEl.textContent = `${a} + ${b} = ?`;
+            if (aEl) aEl.value = '';
+        }
+
+        function resetInactivityTimer() {
+            if (inactivityTimer) clearTimeout(inactivityTimer);
+            inactivityTimer = setTimeout(() => {
+                lockPortalNow(true);
+            }, AUTO_LOCK_MS);
+        }
+
+        window.lockPortalNow = function (isAuto = false) {
+            refreshLockCaptcha();
+            const modal = document.getElementById('lock-screen-modal');
+            const pinInput = document.getElementById('unlock-pin-input');
+            if (pinInput) pinInput.value = '';
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+            logFootprint('SECURITY', isAuto ? 'Session auto-locked after 5 minutes of inactivity' : 'Portal manually locked by user');
+        };
+
+        async function verifySecurityPin(rawPin) {
+            const now = Date.now();
+            if (now < pinLockoutUntil) {
+                const secs = Math.ceil((pinLockoutUntil - now) / 1000);
+                showToast(`Too many failed PIN attempts. Wait ${secs}s.`, 'error');
+                return false;
+            }
+
+            let storedPinHash = localStorage.getItem(STORAGE_KEYS.PIN_HASH);
+            if (!storedPinHash) {
+                storedPinHash = await computeSha256('SOHC_SALT_' + DEFAULT_SECURITY_PIN);
+                localStorage.setItem(STORAGE_KEYS.PIN_HASH, storedPinHash);
+            }
+
+            const candidateHash = await computeSha256('SOHC_SALT_' + String(rawPin || '').trim());
+            if (candidateHash === storedPinHash) {
+                failedPinAttempts = 0;
+                return true;
+            }
+
+            failedPinAttempts++;
+            if (failedPinAttempts >= MAX_FAILED_PINS) {
+                pinLockoutUntil = Date.now() + LOCKOUT_DURATION_MS;
+                failedPinAttempts = 0;
+                logFootprint('SECURITY', 'Brute-force protection triggered: 60s lockout after 5 invalid PIN attempts');
+                showToast('Security lockout activated for 60 seconds.', 'error');
+            } else {
+                const left = MAX_FAILED_PINS - failedPinAttempts;
+                showToast(`Invalid Security PIN (${left} attempts remaining).`, 'error');
+            }
+            return false;
+        }
+
+        window.openChangePinModal = function () {
+            if (accessMode !== 'admin') {
+                showToast('Admin Management Link & PIN required to change Security PIN.', 'error');
+                return;
+            }
+            const modal = document.getElementById('change-pin-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        };
+
+        window.closeChangePinModal = function () {
+            const modal = document.getElementById('change-pin-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        };
+
+        async function handleChangePinSubmit(e) {
+            e.preventDefault();
+            const oldPin = document.getElementById('old-pin-input').value;
+            const newPin = document.getElementById('new-pin-input').value.trim();
+
+            if (!/^\d{4,8}$/.test(newPin)) {
+                showToast('New PIN must be 4 to 8 numeric digits.', 'error');
+                return;
+            }
+
+            const validOld = await verifySecurityPin(oldPin);
+            if (!validOld) return;
+
+            const newHash = await computeSha256('SOHC_SALT_' + newPin);
+            localStorage.setItem(STORAGE_KEYS.PIN_HASH, newHash);
+            document.getElementById('old-pin-input').value = '';
+            document.getElementById('new-pin-input').value = '';
+            closeChangePinModal();
+            logFootprint('SECURITY', 'Updated Steward Security PIN');
+            showToast('Security PIN updated successfully!', 'success');
+        }
+
+        async function handleUnlockSubmit(e) {
+            e.preventDefault();
+            const pin = document.getElementById('unlock-pin-input').value;
+            const captchaAns = parseInt(document.getElementById('lock-captcha-a').value, 10);
+
+            if (captchaAns !== lockCaptchaExpected) {
+                showToast('Human verification check failed. Try again.', 'error');
+                refreshLockCaptcha();
+                return;
+            }
+
+            const ok = await verifySecurityPin(pin);
+            if (!ok) {
+                refreshLockCaptcha();
+                return;
+            }
+
+            const modal = document.getElementById('lock-screen-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+            resetInactivityTimer();
+            logFootprint('SECURITY', 'Session unlocked after PIN & human verification');
+            showToast('Portal unlocked.', 'success');
+        }
+
+        // ==========================================
+        // 4. INITIALIZATION & STORAGE
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', async () => {
+            detectInitialAccessMode();
+            await loadState();
+            await importSnapshotFromUrlIfPresent();
+
+            // Check URL params first, then localStorage, then built-in church Supabase credentials
+            const urlParams = new URLSearchParams(window.location.search);
+            const paramSbUrl = urlParams.get('sbUrl') || localStorage.getItem(STORAGE_KEYS.SUPABASE_URL) || DEFAULT_SUPABASE_URL;
+            const paramSbKey = urlParams.get('sbKey') || localStorage.getItem(STORAGE_KEYS.SUPABASE_ANON_KEY) || DEFAULT_SUPABASE_ANON_KEY;
+
+            if (paramSbUrl && paramSbKey && initSupabaseClient(paramSbUrl, paramSbKey)) {
+                localStorage.setItem(STORAGE_KEYS.SUPABASE_URL, supabaseUrl);
+                localStorage.setItem(STORAGE_KEYS.SUPABASE_ANON_KEY, supabaseAnonKey);
+                updateCloudStatusBadge();
+                await pullFromSupabaseDatabase(true);
+                startCloudPolling();
+            } else {
+                updateCloudStatusBadge();
+            }
+
+            const todayStr = getTodayDateString();
+            const txDateInput = document.getElementById('tx-date');
+            if (txDateInput) txDateInput.value = todayStr;
+
+            applyAccessModeUI();
+            updateActiveUserUI();
+            renderPresetUsers();
+            setFormType('offering');
+            renderAll();
+
+            if (accessMode === 'public') {
+                logFootprint('LOGIN', 'Opened portal via Public User Link (view & entry permissions)');
+            }
+        });
+
+        async function loadState() {
+            try {
+                const savedUser = localStorage.getItem(STORAGE_KEYS.ACTIVE_USER);
+                if (savedUser) {
+                    activeUser = JSON.parse(savedUser);
+                }
+
+                const savedTx = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
+                const savedFp = localStorage.getItem(STORAGE_KEYS.FOOTPRINTS);
+                const savedHash = localStorage.getItem(STORAGE_KEYS.INTEGRITY_HASH);
+
+                if (savedTx && savedFp) {
+                    transactions = JSON.parse(savedTx);
+                    footprints = JSON.parse(savedFp);
+
+                    if (savedHash) {
+                        const expectedHash = await computeSha256(JSON.stringify({ transactions, footprints }));
+                        if (expectedHash !== savedHash) {
+                            logFootprint('SECURITY', 'WARNING: Local storage tamper/modification detected outside application!');
+                            showToast('Security Alert: External data modification detected & logged.', 'error');
+                        }
+                    }
+                } else {
+                    await initializeEmptyLedger();
+                }
+            } catch (err) {
+                console.error('Failed to load state from localStorage:', err);
+                await initializeEmptyLedger();
+            }
+        }
+
+        async function saveState(skipCloudPush = false) {
+            try {
+                const payload = JSON.stringify({ transactions, footprints });
+                const integrityHash = await computeSha256(payload);
+                localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+                localStorage.setItem(STORAGE_KEYS.FOOTPRINTS, JSON.stringify(footprints));
+                localStorage.setItem(STORAGE_KEYS.ACTIVE_USER, JSON.stringify(activeUser));
+                localStorage.setItem(STORAGE_KEYS.INTEGRITY_HASH, integrityHash);
+
+                // Keep current browser URL clean and short
+                try {
+                    const { publicUrl, adminUrl } = buildRoleLinks();
+                    window.history.replaceState({}, '', accessMode === 'admin' ? adminUrl : publicUrl);
+                } catch (e) {}
+
+                if (!skipCloudPush && supabaseClient) {
+                    await pushToSupabaseDatabase();
+                }
+            } catch (err) {
+                console.error('Failed to save state:', err);
+                showToast('Warning: Could not persist data locally.', 'error');
+            }
+        }
+
+        async function initializeEmptyLedger() {
+            transactions = [];
+            footprints = [
+                {
+                    id: 'fp-' + Date.now(),
+                    timestamp: getFormattedTimestamp(),
+                    user: activeUser.name,
+                    role: activeUser.role,
+                    actionType: 'LOGIN',
+                    details: 'Initialized protected financial ledger for Song of Hope Church'
+                }
+            ];
+            await saveState(true);
+        }
+
+        // ==========================================
+        // 5. USER & FOOTPRINT AUDIT LOGGING
+        // ==========================================
+        function logFootprint(actionType, details) {
+            const entry = {
+                id: 'fp-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+                timestamp: getFormattedTimestamp(),
+                user: activeUser.name,
+                role: activeUser.role,
+                actionType: actionType,
+                details: details
+            };
+            footprints.unshift(entry);
+            saveState();
+            renderFootprints();
+        }
+
+        function updateActiveUserUI() {
+            const initials = getInitials(activeUser.name);
+            activeUser.initials = initials;
+
+            const initialsEl = document.getElementById('active-user-initials');
+            const nameEl = document.getElementById('active-user-display');
+            const roleEl = document.getElementById('active-user-role-display');
+            const formTagEl = document.getElementById('form-user-tag');
+
+            if (initialsEl) initialsEl.textContent = initials;
+            if (nameEl) nameEl.textContent = activeUser.name;
+            if (roleEl) roleEl.textContent = activeUser.role;
+            if (formTagEl) formTagEl.textContent = `By: ${activeUser.name}`;
+        }
+
+        function renderPresetUsers() {
+            const container = document.getElementById('preset-users-list');
+            if (!container) return;
+            container.innerHTML = PRESET_STAFF.map(staff => `
+                <button type="button" onclick="selectPresetUser('${escapeHtml(staff.name)}', '${escapeHtml(staff.role)}')"
+                    class="flex items-center gap-2.5 p-2.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-left transition shadow-sm">
+                    <div class="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shrink-0">
+                        ${escapeHtml(staff.initials)}
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-emerald-950 truncate">${escapeHtml(staff.name)}</div>
+                        <div class="text-[11px] text-emerald-700 truncate">${escapeHtml(staff.role)}</div>
+                    </div>
+                </button>
+            `).join('');
+        }
+
+        window.openUserModal = function () {
+            const modal = document.getElementById('user-modal');
+            const pinInput = document.getElementById('steward-pin-input');
+            if (pinInput) pinInput.value = '';
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+        };
+
+        window.closeUserModal = function () {
+            const modal = document.getElementById('user-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        };
+
+        window.selectPresetUser = async function (name, role) {
+            const pin = document.getElementById('steward-pin-input')?.value || '';
+            if (!(await verifySecurityPin(pin))) return;
+
+            const prevUser = `${activeUser.name} (${activeUser.role})`;
+            activeUser = { name: sanitizeInput(name, 60), role: sanitizeInput(role, 60), initials: getInitials(name) };
+            accessMode = 'admin';
+            applyAccessModeUI();
+            updateActiveUserUI();
+            logFootprint('LOGIN', `Verified PIN & switched active user from ${prevUser} to ${activeUser.name} (${activeUser.role})`);
+            closeUserModal();
+            renderAll();
+            showToast(`Signed in as ${activeUser.name} (${activeUser.role})`, 'success');
+        };
+
+        async function handleCustomUserSwitch(e) {
+            e.preventDefault();
+            const pin = document.getElementById('steward-pin-input')?.value || '';
+            if (!(await verifySecurityPin(pin))) return;
+
+            const nameInput = document.getElementById('custom-user-name');
+            const roleInput = document.getElementById('custom-user-role');
+            const name = sanitizeInput(nameInput.value, 60);
+            const role = sanitizeInput(roleInput.value, 60);
+            if (!name) return;
+
+            const prevUser = `${activeUser.name} (${activeUser.role})`;
+            activeUser = { name, role, initials: getInitials(name) };
+            accessMode = 'admin';
+            applyAccessModeUI();
+            updateActiveUserUI();
+            logFootprint('LOGIN', `Verified PIN & switched active user from ${prevUser} to ${name} (${role})`);
+            nameInput.value = '';
+            closeUserModal();
+            renderAll();
+            showToast(`Signed in as ${name} (${role})`, 'success');
+        }
+
+        // ==========================================
+        // 6. TRANSACTION CRUD HANDLERS
+        // ==========================================
+        window.toggleCustomCategory = function (mode) {
+            const selectEl = document.getElementById(mode === 'edit' ? 'edit-tx-category' : 'tx-category');
+            const customInputEl = document.getElementById(mode === 'edit' ? 'edit-tx-custom-category' : 'tx-custom-category');
+            if (!selectEl || !customInputEl) return;
+
+            if (selectEl.value === CUSTOM_CATEGORY_OPTION) {
+                customInputEl.classList.remove('hidden');
+                customInputEl.required = true;
+                customInputEl.focus();
+            } else {
+                customInputEl.classList.add('hidden');
+                customInputEl.required = false;
+                customInputEl.value = '';
+            }
+        };
+
+        window.setFormType = function (type) {
+            document.getElementById('tx-type').value = type;
+            const btnOff = document.getElementById('btn-type-offering');
+            const btnExp = document.getElementById('btn-type-expense');
+            const submitBtn = document.getElementById('submit-tx-btn');
+            const catSelect = document.getElementById('tx-category');
+
+            if (type === 'offering') {
+                btnOff.className = 'py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 bg-emerald-600 text-white shadow-sm';
+                btnExp.className = 'py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 text-emerald-900 hover:bg-emerald-200';
+                submitBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2';
+                submitBtn.innerHTML = '<i class="fa-solid fa-check-circle"></i> Save Offering Record';
+            } else {
+                btnExp.className = 'py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 bg-rose-600 text-white shadow-sm';
+                btnOff.className = 'py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 text-emerald-900 hover:bg-emerald-200';
+                submitBtn.className = 'w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-md transition flex items-center justify-center gap-2';
+                submitBtn.innerHTML = '<i class="fa-solid fa-check-circle"></i> Save Expense Record';
+            }
+
+            catSelect.innerHTML = CATEGORIES[type]
+                .map(cat => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`)
+                .join('');
+            toggleCustomCategory('add');
+        };
+
+        function handleAddTransaction(e) {
+            e.preventDefault();
+
+            const honeypot = document.getElementById('hp-website-field')?.value;
+            if (honeypot || isAutomatedEnvironment()) {
+                logFootprint('SECURITY', 'Blocked automated bot/AI script submission attempt');
+                showToast('Automated script activity blocked by security shield.', 'error');
+                return;
+            }
+
+            const now = Date.now();
+            if (now - lastSubmitTimestamp < 1200) {
+                showToast('Rate limit active: Please wait a moment before submitting again.', 'error');
+                return;
+            }
+            lastSubmitTimestamp = now;
+
+            const type = document.getElementById('tx-type').value === 'expense' ? 'expense' : 'offering';
+            const date = document.getElementById('tx-date').value;
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            const selectedCat = document.getElementById('tx-category').value;
+            const customCat = sanitizeInput(document.getElementById('tx-custom-category').value, 60);
+            const category = sanitizeInput(selectedCat === CUSTOM_CATEGORY_OPTION ? customCat : selectedCat, 60);
+            const description = sanitizeInput(document.getElementById('tx-desc').value, 160);
+
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isFinite(amount) || amount <= 0 || amount > 10000000 || !description || !category) {
+                showToast('Please enter a valid date, amount ($0.01 - $10,000,000), category, and description.', 'error');
+                return;
+            }
+
+            const newTx = {
+                id: 'tx-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
+                type,
+                date,
+                amount,
+                category,
+                description,
+                createdBy: activeUser.name,
+                createdByRole: activeUser.role,
+                createdAt: getFormattedTimestamp()
+            };
+
+            transactions.unshift(newTx);
+            const label = type === 'offering' ? 'Offering' : 'Expense';
+            logFootprint(
+                type === 'offering' ? 'ADD_OFFERING' : 'ADD_EXPENSE',
+                `Added ${label}: ${formatCurrency(amount)} — "${description}" [${category}] for date ${date}`
+            );
+
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-desc').value = '';
+            document.getElementById('tx-custom-category').value = '';
+            if (selectedCat === CUSTOM_CATEGORY_OPTION) {
+                document.getElementById('tx-category').selectedIndex = 0;
+                toggleCustomCategory('add');
+            }
+            renderAll();
+            showToast(`${label} of ${formatCurrency(amount)} recorded!`, 'success');
+        }
+
+        window.openEditModal = function (id) {
+            if (accessMode !== 'admin') {
+                showToast('Public User Link cannot edit records. Use Admin Link.', 'error');
+                return;
+            }
+            const tx = transactions.find(t => t.id === id);
+            if (!tx) return;
+
+            document.getElementById('edit-tx-id').value = tx.id;
+            document.getElementById('edit-tx-type').value = tx.type;
+            updateEditCategories(tx.category);
+            document.getElementById('edit-tx-date').value = tx.date;
+            document.getElementById('edit-tx-amount').value = tx.amount.toFixed(2);
+            document.getElementById('edit-tx-desc').value = tx.description;
+
+            const modal = document.getElementById('edit-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeEditModal = function () {
+            const modal = document.getElementById('edit-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.updateEditCategories = function (selectedCategory) {
+            const type = document.getElementById('edit-tx-type').value;
+            const select = document.getElementById('edit-tx-category');
+            const customInput = document.getElementById('edit-tx-custom-category');
+            const standardList = CATEGORIES[type];
+            const isCustom = selectedCategory && !standardList.includes(selectedCategory);
+
+            select.innerHTML = standardList
+                .map(cat => {
+                    const shouldSelect = isCustom ? cat === CUSTOM_CATEGORY_OPTION : cat === selectedCategory;
+                    return `<option value="${escapeHtml(cat)}" ${shouldSelect ? 'selected' : ''}>${escapeHtml(cat)}</option>`;
+                })
+                .join('');
+
+            if (isCustom) {
+                customInput.classList.remove('hidden');
+                customInput.required = true;
+                customInput.value = selectedCategory;
+            } else {
+                toggleCustomCategory('edit');
+            }
+        };
+
+        function handleEditTransactionSubmit(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-tx-id').value;
+            const idx = transactions.findIndex(t => t.id === id);
+            if (idx === -1) return;
+
+            const oldTx = transactions[idx];
+            const type = document.getElementById('edit-tx-type').value === 'expense' ? 'expense' : 'offering';
+            const date = document.getElementById('edit-tx-date').value;
+            const selectedCat = document.getElementById('edit-tx-category').value;
+            const customCat = sanitizeInput(document.getElementById('edit-tx-custom-category').value, 60);
+            const category = sanitizeInput(selectedCat === CUSTOM_CATEGORY_OPTION ? customCat : selectedCat, 60);
+            const amount = parseFloat(document.getElementById('edit-tx-amount').value);
+            const description = sanitizeInput(document.getElementById('edit-tx-desc').value, 160);
+
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isFinite(amount) || amount <= 0 || amount > 10000000 || !description || !category) {
+                showToast('Please provide valid sanitized details including category.', 'error');
+                return;
+            }
+
+            transactions[idx] = {
+                ...oldTx,
+                type,
+                date,
+                category,
+                amount,
+                description
+            };
+
+            logFootprint(
+                'EDIT',
+                `Edited record "${oldTx.description}" (${formatCurrency(oldTx.amount)}) -> "${description}" [${category}] (${formatCurrency(amount)}) on ${date}`
+            );
+
+            closeEditModal();
+            renderAll();
+            showToast('Financial record updated!', 'success');
+        }
+
+        window.deleteTransaction = function (id) {
+            if (accessMode !== 'admin') {
+                showToast('Public User Link cannot delete records. Use Admin Link.', 'error');
+                return;
+            }
+            const tx = transactions.find(t => t.id === id);
+            if (!tx) return;
+
+            showConfirmDialog(
+                'Delete Financial Record?',
+                `Are you sure you want to delete "${tx.description}" (${formatCurrency(tx.amount)} on ${tx.date})? This deletion will be recorded in the user footprint log.`,
+                () => {
+                    transactions = transactions.filter(t => t.id !== id);
+                    logFootprint(
+                        'DELETE',
+                        `Deleted ${tx.type} record: ${formatCurrency(tx.amount)} — "${tx.description}" (${tx.date})`
+                    );
+                    renderAll();
+                    showToast('Record deleted and logged.', 'info');
+                }
+            );
+        };
+
+        // ==========================================
+        // 7. CALENDAR & FILTERING LOGIC
+        // ==========================================
+        window.changeCalendarMonth = function (delta) {
+            calendarViewDate = new Date(calendarViewDate.getFullYear(), calendarViewDate.getMonth() + delta, 1);
+            renderCalendar();
+        };
+
+        window.selectCalendarDay = function (dateStr) {
+            if (selectedCalendarDate === dateStr) {
+                selectedCalendarDate = '';
+            } else {
+                selectedCalendarDate = dateStr;
+            }
+            const filterDateInput = document.getElementById('filter-date');
+            if (filterDateInput) filterDateInput.value = selectedCalendarDate;
+
+            const txDateInput = document.getElementById('tx-date');
+            if (selectedCalendarDate && txDateInput) {
+                txDateInput.value = selectedCalendarDate;
+            }
+            renderAll();
+        };
+
+        window.onDateFilterInputChange = function () {
+            selectedCalendarDate = document.getElementById('filter-date').value;
+            if (selectedCalendarDate) {
+                const parts = selectedCalendarDate.split('-');
+                calendarViewDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, 1);
+            }
+            renderAll();
+        };
+
+        window.clearDateFilter = function () {
+            selectedCalendarDate = '';
+            const filterDateInput = document.getElementById('filter-date');
+            if (filterDateInput) filterDateInput.value = '';
+            renderAll();
+        };
+
+        window.clearAllFilters = function () {
+            selectedCalendarDate = '';
+            document.getElementById('filter-search').value = '';
+            document.getElementById('filter-type').value = 'all';
+            document.getElementById('filter-date').value = '';
+            renderAll();
+        };
+
+        function getFilteredTransactions() {
+            const search = (document.getElementById('filter-search')?.value || '').toLowerCase().trim();
+            const typeFilter = document.getElementById('filter-type')?.value || 'all';
+            const dateFilter = document.getElementById('filter-date')?.value || selectedCalendarDate;
+
+            return transactions
+                .filter(tx => {
+                    if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
+                    if (dateFilter && tx.date !== dateFilter) return false;
+                    if (search) {
+                        const hay = `${tx.description} ${tx.category} ${tx.createdBy} ${tx.createdByRole} ${tx.date}`.toLowerCase();
+                        if (!hay.includes(search)) return false;
+                    }
+                    return true;
+                })
+                .sort((a, b) => b.date.localeCompare(a.date));
+        }
+
+        // ==========================================
+        // 8. RENDERING UI COMPONENTS
+        // ==========================================
+        function renderAll() {
+            const filtered = getFilteredTransactions();
+            renderKPIs(filtered);
+            renderLedger(filtered);
+            renderCalendar();
+            renderFootprints();
+        }
+
+        function renderKPIs(filtered) {
+            let totalOfferings = 0;
+            let offeringsCount = 0;
+            let totalExpenses = 0;
+            let expensesCount = 0;
+
+            filtered.forEach(tx => {
+                if (tx.type === 'offering') {
+                    totalOfferings += tx.amount;
+                    offeringsCount++;
+                } else {
+                    totalExpenses += tx.amount;
+                    expensesCount++;
+                }
+            });
+
+            const netBalance = totalOfferings - totalExpenses;
+
+            document.getElementById('kpi-offerings').textContent = formatCurrency(totalOfferings);
+            document.getElementById('kpi-offerings-count').textContent = `${offeringsCount} offering ${offeringsCount === 1 ? 'entry' : 'entries'}`;
+
+            document.getElementById('kpi-expenses').textContent = formatCurrency(totalExpenses);
+            document.getElementById('kpi-expenses-count').textContent = `${expensesCount} expense ${expensesCount === 1 ? 'entry' : 'entries'}`;
+
+            const balanceEl = document.getElementById('kpi-balance');
+            balanceEl.textContent = (netBalance < 0 ? '-' : '') + formatCurrency(Math.abs(netBalance));
+            balanceEl.className = `text-2xl sm:text-3xl font-extrabold mt-1.5 ${netBalance < 0 ? 'text-rose-700' : 'text-emerald-950'}`;
+
+            const activeDate = document.getElementById('filter-date')?.value || selectedCalendarDate;
+            document.getElementById('kpi-period-label').textContent = activeDate
+                ? `Filtered Date: ${activeDate}`
+                : 'Showing All Dates';
+        }
+
+        function renderLedger(filtered) {
+            const tbody = document.getElementById('ledger-tbody');
+            const badge = document.getElementById('ledger-badge');
+            if (badge) badge.textContent = filtered.length;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-10 px-4 text-center text-emerald-800">
+                            <div class="w-12 h-12 rounded-full bg-emerald-200/80 text-emerald-700 flex items-center justify-center mx-auto mb-2 text-lg">
+                                <i class="fa-solid fa-folder-open"></i>
+                            </div>
+                            <p class="font-semibold text-sm">No financial records found</p>
+                            <p class="text-xs text-emerald-700 mt-0.5">Use the Record Entry form on the left to add an offering or expense.</p>
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(tx => {
+                const isOffering = tx.type === 'offering';
+                return `
+                    <tr class="hover:bg-emerald-100/70 transition">
+                        <td class="py-3 px-3.5 whitespace-nowrap">
+                            <div class="font-semibold text-emerald-950 text-xs">${escapeHtml(tx.date)}</div>
+                            <span class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                isOffering
+                                    ? 'bg-emerald-200 text-emerald-900'
+                                    : 'bg-rose-100 text-rose-800'
+                            }">
+                                ${isOffering ? 'Offering' : 'Expense'}
+                            </span>
+                        </td>
+                        <td class="py-3 px-3.5">
+                            <div class="font-semibold text-slate-900 text-xs sm:text-sm">${escapeHtml(tx.description)}</div>
+                            <div class="text-[11px] text-emerald-800 font-medium">${escapeHtml(tx.category)}</div>
+                        </td>
+                        <td class="py-3 px-3.5 whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <span class="w-6 h-6 rounded-full bg-emerald-600 text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    ${escapeHtml(getInitials(tx.createdBy))}
+                                </span>
+                                <div>
+                                    <div class="text-xs font-bold text-emerald-950">${escapeHtml(tx.createdBy)}</div>
+                                    <div class="text-[10px] text-emerald-700">${escapeHtml(tx.createdByRole || '')}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="py-3 px-3.5 text-right whitespace-nowrap font-extrabold text-sm ${
+                            isOffering ? 'text-emerald-700' : 'text-rose-600'
+                        }">
+                            ${isOffering ? '+' : '-'}${formatCurrency(tx.amount)}
+                        </td>
+                        <td class="py-3 px-3.5 text-center whitespace-nowrap">
+                            ${accessMode === 'admin' ? `
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="openEditModal('${tx.id}')" title="Edit Record"
+                                    class="p-1.5 rounded-lg bg-white hover:bg-emerald-200 text-emerald-800 border border-emerald-300 text-xs transition">
+                                    <i class="fa-solid fa-pen"></i>
+                                </button>
+                                <button onclick="deleteTransaction('${tx.id}')" title="Delete Record"
+                                    class="p-1.5 rounded-lg bg-white hover:bg-rose-100 text-rose-600 border border-emerald-300 hover:border-rose-300 text-xs transition">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>` : `
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-100 text-sky-800 text-[10px] font-semibold">
+                                <i class="fa-solid fa-eye"></i> Recorded
+                            </span>`}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderCalendar() {
+            const year = calendarViewDate.getFullYear();
+            const month = calendarViewDate.getMonth();
+            const monthNames = [
+                'January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December'
+            ];
+            document.getElementById('calendar-month-label').textContent = `${monthNames[month]} ${year}`;
+
+            const activityMap = {};
+            transactions.forEach(tx => {
+                if (!activityMap[tx.date]) {
+                    activityMap[tx.date] = { hasOffering: false, hasExpense: false };
+                }
+                if (tx.type === 'offering') activityMap[tx.date].hasOffering = true;
+                if (tx.type === 'expense') activityMap[tx.date].hasExpense = true;
+            });
+
+            const firstDayIndex = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const todayStr = getTodayDateString();
+            const activeDate = document.getElementById('filter-date')?.value || selectedCalendarDate;
+
+            let cellsHtml = '';
+            for (let i = 0; i < firstDayIndex; i++) {
+                cellsHtml += `<div class="h-9"></div>`;
+            }
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const activity = activityMap[dateStr];
+                const isSelected = activeDate === dateStr;
+                const isToday = todayStr === dateStr;
+
+                let btnClasses = 'h-9 rounded-lg flex flex-col items-center justify-center text-xs font-semibold transition relative border ';
+                if (isSelected) {
+                    btnClasses += 'bg-emerald-600 text-white border-emerald-700 shadow-sm';
+                } else if (isToday) {
+                    btnClasses += 'bg-white text-emerald-950 border-emerald-500 ring-1 ring-emerald-400';
+                } else {
+                    btnClasses += 'bg-emerald-50/90 hover:bg-white text-emerald-950 border-emerald-200';
+                }
+
+                const dotsHtml = activity
+                    ? `<div class="flex gap-0.5 mt-0.5">
+                        ${activity.hasOffering ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-emerald-200' : 'bg-emerald-600'}"></span>` : ''}
+                        ${activity.hasExpense ? `<span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-rose-200' : 'bg-rose-500'}"></span>` : ''}
+                       </div>`
+                    : `<div class="h-1.5 mt-0.5"></div>`;
+
+                cellsHtml += `
+                    <button type="button" onclick="selectCalendarDay('${dateStr}')" class="${btnClasses}" title="Filter by ${dateStr}">
+                        <span class="leading-none">${day}</span>
+                        ${dotsHtml}
+                    </button>
+                `;
+            }
+
+            document.getElementById('calendar-grid').innerHTML = cellsHtml;
+        }
+
+        window.renderFootprints = function () {
+            const listEl = document.getElementById('footprint-list');
+            const badgeEl = document.getElementById('footprint-badge');
+            const search = (document.getElementById('footprint-search')?.value || '').toLowerCase().trim();
+
+            const filteredFp = footprints.filter(fp => {
+                if (!search) return true;
+                const hay = `${fp.user} ${fp.role} ${fp.actionType} ${fp.details} ${fp.timestamp}`.toLowerCase();
+                return hay.includes(search);
+            });
+
+            if (badgeEl) badgeEl.textContent = footprints.length;
+
+            if (filteredFp.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 text-emerald-800 text-xs bg-emerald-50 rounded-xl border border-emerald-300">
+                        No footprint history entries match your filter.
+                    </div>
+                `;
+                return;
+            }
+
+            const iconMap = {
+                LOGIN: { icon: 'fa-right-to-bracket', bg: 'bg-sky-100 text-sky-700 border-sky-200' },
+                ADD_OFFERING: { icon: 'fa-circle-plus', bg: 'bg-emerald-200 text-emerald-800 border-emerald-300' },
+                ADD_EXPENSE: { icon: 'fa-circle-minus', bg: 'bg-rose-100 text-rose-700 border-rose-200' },
+                EDIT: { icon: 'fa-pen-to-square', bg: 'bg-amber-100 text-amber-700 border-amber-200' },
+                DELETE: { icon: 'fa-trash-can', bg: 'bg-rose-100 text-rose-700 border-rose-200' },
+                EXPORT: { icon: 'fa-file-csv', bg: 'bg-teal-100 text-teal-700 border-teal-200' },
+                RESET: { icon: 'fa-rotate-left', bg: 'bg-slate-200 text-slate-700 border-slate-300' },
+                SECURITY: { icon: 'fa-shield-halved', bg: 'bg-indigo-100 text-indigo-800 border-indigo-300' }
+            };
+
+            listEl.innerHTML = filteredFp.map(fp => {
+                const style = iconMap[fp.actionType] || iconMap.LOGIN;
+                return `
+                    <div class="bg-emerald-50/95 border border-emerald-300 rounded-xl p-3 flex items-start gap-3 shadow-sm">
+                        <div class="w-8 h-8 rounded-lg border ${style.bg} flex items-center justify-center shrink-0 mt-0.5 text-xs">
+                            <i class="fa-solid ${style.icon}"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex flex-wrap items-center justify-between gap-1">
+                                <div class="text-xs font-bold text-emerald-950">
+                                    ${escapeHtml(fp.user)}
+                                    <span class="font-medium text-emerald-700">(${escapeHtml(fp.role)})</span>
+                                </div>
+                                <span class="text-[11px] font-mono text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-200">
+                                    <i class="fa-regular fa-clock mr-1"></i>${escapeHtml(fp.timestamp)}
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-800 mt-1 leading-relaxed">${escapeHtml(fp.details)}</p>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.switchMainTab = function (tab) {
+            const ledgerView = document.getElementById('view-ledger');
+            const footprintView = document.getElementById('view-footprint');
+            const ledgerBtn = document.getElementById('tab-ledger-btn');
+            const footprintBtn = document.getElementById('tab-footprint-btn');
+
+            if (tab === 'ledger') {
+                ledgerView.classList.remove('hidden');
+                footprintView.classList.add('hidden');
+                ledgerBtn.className = 'px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-emerald-600 text-white shadow-sm';
+                footprintBtn.className = 'px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-emerald-50 text-emerald-900 hover:bg-white border border-emerald-300';
+            } else {
+                ledgerView.classList.add('hidden');
+                footprintView.classList.remove('hidden');
+                footprintBtn.className = 'px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-emerald-600 text-white shadow-sm';
+                ledgerBtn.className = 'px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-emerald-50 text-emerald-900 hover:bg-white border border-emerald-300';
+                renderFootprints();
+            }
+        };
+
+        // ==========================================
+        // 9. EXPORT & CLEAR ALL DATA
+        // ==========================================
+        window.exportCSV = function () {
+            const filtered = getFilteredTransactions();
+            if (filtered.length === 0) {
+                showToast('No financial records to export.', 'info');
+                return;
+            }
+
+            const headers = ['Date', 'Type', 'Category', 'Description', 'Amount', 'Recorded By', 'Role', 'Timestamp'];
+            const rows = filtered.map(tx => [
+                tx.date,
+                tx.type.toUpperCase(),
+                `"${tx.category.replace(/"/g, '""')}"`,
+                `"${tx.description.replace(/"/g, '""')}"`,
+                (tx.type === 'offering' ? tx.amount : -tx.amount).toFixed(2),
+                `"${tx.createdBy.replace(/"/g, '""')}"`,
+                `"${(tx.createdByRole || '').replace(/"/g, '""')}"`,
+                `"${tx.createdAt || ''}"`
+            ]);
+
+            const csvContent = [
+                'Song of Hope Church — Financial Ledger Report',
+                headers.join(','),
+                ...rows.map(r => r.join(','))
+            ].join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `Song_of_Hope_Church_Finance_${getTodayDateString()}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            logFootprint('EXPORT', `Exported ${filtered.length} financial records to CSV`);
+            showToast('CSV report downloaded!', 'success');
+        };
+
+        window.confirmClearAllData = function () {
+            if (accessMode !== 'admin') {
+                showToast('Admin Management Link required to clear all data.', 'error');
+                return;
+            }
+            showConfirmDialog(
+                'Clear All Financial Data?',
+                'This will permanently remove all recorded offerings and expenses, resetting the ledger to $0.00. This action will be logged in the footprint trail.',
+                () => {
+                    transactions = [];
+                    footprints = [];
+                    logFootprint('RESET', 'Cleared all financial records and reset Song of Hope Church ledger to $0.00');
+                    clearAllFilters();
+                    showToast('All data cleared!', 'info');
+                }
+            );
+        };
+
+        // ==========================================
+        // 10. UTILITY FUNCTIONS (TOASTS, DIALOGS, FORMATTERS)
+        // ==========================================
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-800 text-white border-emerald-500',
+                error: 'bg-rose-700 text-white border-rose-400',
+                info: 'bg-sky-800 text-white border-sky-400'
+            };
+
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-circle-exclamation',
+                info: 'fa-circle-info'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function showConfirmDialog(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+
+            const okBtn = document.getElementById('confirm-ok-btn');
+            const cancelBtn = document.getElementById('confirm-cancel-btn');
+
+            const cleanup = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                okBtn.onclick = null;
+                cancelBtn.onclick = null;
+            };
+
+            okBtn.onclick = () => {
+                cleanup();
+                if (typeof onConfirm === 'function') onConfirm();
+            };
+
+            cancelBtn.onclick = cleanup;
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function formatCurrency(num) {
+            return '$' + Number(num || 0).toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function getTodayDateString() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function getFormattedTimestamp() {
+            const now = new Date();
+            return now.toLocaleString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: '2-digit',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+
+        function getInitials(name) {
+            if (!name) return 'U';
+            const parts = name.trim().split(/\s+/);
+            if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // ==========================================
+        // 11. EVENT LISTENERS & SECURITY MONITORS
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('transaction-form')?.addEventListener('submit', handleAddTransaction);
+            document.getElementById('edit-tx-form')?.addEventListener('submit', handleEditTransactionSubmit);
+            document.getElementById('custom-user-form')?.addEventListener('submit', handleCustomUserSwitch);
+            document.getElementById('change-pin-form')?.addEventListener('submit', handleChangePinSubmit);
+            document.getElementById('unlock-session-form')?.addEventListener('submit', handleUnlockSubmit);
+
+            ['mousemove', 'keydown', 'click', 'touchstart'].forEach(evt => {
+                document.addEventListener(evt, resetInactivityTimer, { passive: true });
+            });
+            resetInactivityTimer();
+        });
+    </script>
+</body>
+</html>
